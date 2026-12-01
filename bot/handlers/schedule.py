@@ -11,10 +11,12 @@ from bot.menu import (
     SET_GROUP_BUTTON,
     TODAY_BUTTON,
     TOMORROW_BUTTON,
+    EXAMS_BUTTON,
     main_menu,
 )
 from bot.providers.etu_api import EtuApiError
 from bot.services.schedule import (
+    AcademicWeekUnavailable,
     GroupSelection,
     ScheduleService,
     ScheduleUnavailable,
@@ -75,6 +77,16 @@ async def show_tomorrow(
     await _send_schedule(message, state, schedule_service, days_ahead=1)
 
 
+@router.message(F.text == EXAMS_BUTTON)
+@router.message(Command("exams"))
+async def show_exams(
+    message: Message,
+    state: FSMContext,
+    schedule_service: FromDishka[ScheduleService],
+) -> None:
+    await _send_exams(message, state, schedule_service)
+
+
 @router.message(GroupSetup.waiting_for_group, F.text)
 async def save_group(
     message: Message,
@@ -106,6 +118,15 @@ async def save_group(
     )
 
 
+async def _selected_group(state: FSMContext) -> GroupSelection | None:
+    data = await state.get_data()
+    group_id = data.get("group_id")
+    group_number = data.get("group_number")
+    if not isinstance(group_id, int) or not isinstance(group_number, str):
+        return None
+    return GroupSelection(group_id=group_id, group_number=group_number)
+
+
 async def _send_schedule(
     message: Message,
     state: FSMContext,
@@ -113,10 +134,8 @@ async def _send_schedule(
     *,
     days_ahead: int,
 ) -> None:
-    data = await state.get_data()
-    group_id = data.get("group_id")
-    group_number = data.get("group_number")
-    if not isinstance(group_id, int) or not isinstance(group_number, str):
+    selection = await _selected_group(state)
+    if selection is None:
         await message.answer(
             "Сначала выберите группу кнопкой «Изменить группу».",
             reply_markup=main_menu(),
@@ -125,15 +144,45 @@ async def _send_schedule(
 
     try:
         text = await schedule_service.schedule_for_group(
-            GroupSelection(group_id=group_id, group_number=group_number),
+            selection,
             days_ahead=days_ahead,
         )
+    except AcademicWeekUnavailable:
+        await message.answer("Не удалось определить текущую учебную неделю по данным ЛЭТИ.")
+        return
     except ScheduleUnavailable:
         await message.answer("Расписание для этой группы пока недоступно.")
         return
     except EtuApiError:
         logger.exception("Failed to fetch LETI schedule")
         await message.answer("Не удалось получить расписание. Попробуйте позже.")
+        return
+
+    for part in _split_message(text):
+        await message.answer(part, reply_markup=main_menu())
+
+
+async def _send_exams(
+    message: Message,
+    state: FSMContext,
+    schedule_service: ScheduleService,
+) -> None:
+    selection = await _selected_group(state)
+    if selection is None:
+        await message.answer(
+            "Сначала выберите группу кнопкой «Изменить группу».",
+            reply_markup=main_menu(),
+        )
+        return
+
+    try:
+        text = await schedule_service.exam_schedule_for_group(selection)
+    except ScheduleUnavailable:
+        await message.answer("Расписание экзаменов для этой группы пока недоступно.")
+        return
+    except EtuApiError:
+        logger.exception("Failed to fetch LETI exam schedule")
+        await message.answer("Не удалось получить расписание экзаменов. Попробуйте позже.")
         return
 
     for part in _split_message(text):

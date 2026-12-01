@@ -35,6 +35,10 @@ class ScheduleUnavailable(Exception):
     pass
 
 
+class AcademicWeekUnavailable(Exception):
+    pass
+
+
 class ScheduleService:
     def __init__(self, api: EtuScheduleApi) -> None:
         self._api = api
@@ -61,6 +65,8 @@ class ScheduleService:
         days_ahead: int = 0,
     ) -> str:
         target_date = datetime.now(MOSCOW).date() + timedelta(days=days_ahead)
+        semester = await self._api.get_semester()
+        week_parity = self._academic_week_parity(target_date, semester)
         schedule = await self._api.get_schedule(selection.group_id)
         group_schedule = schedule.get(selection.group_number)
         if not isinstance(group_schedule, dict):
@@ -73,22 +79,69 @@ class ScheduleService:
         if not isinstance(day, dict):
             raise ScheduleUnavailable
 
-        return self._format_day(selection.group_number, target_date, day)
+        return self._format_day(
+            selection.group_number,
+            target_date,
+            day,
+            week_parity,
+        )
+
+    async def exam_schedule_for_group(self, selection: GroupSelection) -> str:
+        exam_schedule = await self._api.get_exams(selection.group_id)
+        exams = exam_schedule.get(selection.group_number, [])
+        if not isinstance(exams, list):
+            raise ScheduleUnavailable
+        return self._format_exams(selection.group_number, exams)
 
     @staticmethod
-    def _format_day(group_number: str, target_date: date, day: dict[str, Any]) -> str:
+    def _academic_week_parity(target_date: date, semester: dict[str, Any]) -> int:
+        start_date = semester.get("startDate")
+        if not isinstance(start_date, str):
+            raise AcademicWeekUnavailable
+        try:
+            start = datetime.fromisoformat(start_date.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise AcademicWeekUnavailable from exc
+        if start.tzinfo is None:
+            raise AcademicWeekUnavailable
+
+        first_week_monday = start.astimezone(MOSCOW).date()
+        first_week_monday -= timedelta(days=first_week_monday.weekday())
+        target_week_monday = target_date - timedelta(days=target_date.weekday())
+        week_index = (target_week_monday - first_week_monday).days // 7
+        if week_index < 0:
+            raise AcademicWeekUnavailable
+        return week_index % 2 + 1
+
+    @staticmethod
+    def _format_day(
+        group_number: str,
+        target_date: date,
+        day: dict[str, Any],
+        week_parity: int,
+    ) -> str:
         weekday = WEEKDAYS[target_date.weekday()]
         lines = [
             f"📚 Расписание группы {group_number}",
-            f"{weekday}, {target_date:%d.%m.%Y}",
+            (
+                f"{weekday}, {target_date:%d.%m.%Y} · "
+                f"{WEEK_LABELS[str(week_parity)].capitalize()}"
+            ),
             "",
         ]
-        lessons = day.get("lessons", [])
+        lessons = sorted(
+            (
+                lesson
+                for lesson in day.get("lessons", [])
+                if str(lesson.get("week", "")) in {str(week_parity), "3"}
+            ),
+            key=lambda item: str(item.get("start_time", "")),
+        )
         if not lessons:
             lines.append("Занятий нет.")
             return "\n".join(lines)
 
-        for lesson in sorted(lessons, key=lambda item: str(item.get("start_time", ""))):
+        for lesson in lessons:
             start = lesson.get("start_time", "")
             end = lesson.get("end_time", "")
             subject_type = lesson.get("subjectType", "")
@@ -118,6 +171,39 @@ class ScheduleService:
                 if value:
                     period = f"{change.get('start_date', '')}–{change.get('end_date', '')}"
                     lines.append(f"Изменение ({period}): {value}")
+            lines.append("")
+
+        return "\n".join(lines).rstrip()
+
+    @staticmethod
+    def _format_exams(group_number: str, exams: list[dict[str, Any]]) -> str:
+        lines = [f"📝 Экзамены группы {group_number}", ""]
+        if not exams:
+            lines.append("Экзамены пока не опубликованы.")
+            return "\n".join(lines)
+
+        for exam in sorted(exams, key=lambda item: item.get("timestamp", 0)):
+            raw_date = exam.get("date", "")
+            try:
+                exam_date = datetime.strptime(raw_date, "%d-%m-%Y").date()
+                date_label = f"{WEEKDAYS[exam_date.weekday()]}, {exam_date:%d.%m.%Y}"
+            except (TypeError, ValueError):
+                date_label = str(raw_date or "Дата не указана")
+            lines.extend(
+                (
+                    f"{date_label} · {exam.get('start_time', '')}",
+                    str(exam.get("name", "Экзамен")),
+                )
+            )
+            teachers = [
+                teacher
+                for teacher in (exam.get("teacher"), exam.get("secondTeacher"))
+                if teacher
+            ]
+            if teachers:
+                lines.append(f"Преподаватель: {' / '.join(teachers)}")
+            if exam.get("room"):
+                lines.append(f"Аудитория: {exam['room']}")
             lines.append("")
 
         return "\n".join(lines).rstrip()
