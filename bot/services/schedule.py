@@ -145,10 +145,7 @@ class ScheduleService:
             start = lesson.get("start_time", "")
             end = lesson.get("end_time", "")
             subject_type = lesson.get("subjectType", "")
-            week = WEEK_LABELS.get(str(lesson.get("week", "")), "")
             header = f"{start}–{end} · {subject_type}"
-            if week:
-                header += f" · {week}"
             lines.extend((header, str(lesson.get("name", "Без названия"))))
 
             room = lesson.get("room")
