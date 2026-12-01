@@ -4,13 +4,13 @@ from collections.abc import AsyncIterator
 
 import aiohttp
 from aiogram import Bot, Dispatcher
-from aiogram.fsm.storage.memory import MemoryStorage
 from dishka import Provider, Scope, make_async_container, provide
 from dishka.integrations.aiogram import AiogramProvider, setup_dishka
 
 from bot.config import Settings
 from bot.handlers.schedule import router
 from bot.providers.etu_api import EtuScheduleApi
+from bot.providers.storage import JsonStorage
 from bot.services.schedule import ScheduleService
 
 
@@ -48,7 +48,9 @@ async def main() -> None:
     logging.basicConfig(level=logging.INFO)
     settings = Settings.from_env()
     container = make_async_container(AppProvider(settings), AiogramProvider())
-    dispatcher = Dispatcher(storage=MemoryStorage())
+    storage = JsonStorage()
+    await storage.load()
+    dispatcher = Dispatcher(storage=storage)
     dispatcher.include_router(router)
     setup_dishka(container=container, router=dispatcher, auto_inject=True)
     dispatcher.shutdown.register(container.close)
