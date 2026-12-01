@@ -9,4 +9,5 @@ dependencies = [
     "aiohttp>=3.13.0",
     "dishka>=1.5.3",
     "python-dotenv>=1.0.1",
+    "aiocache>=0.12.3",
 ]

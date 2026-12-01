@@ -3,6 +3,12 @@ import json
 from typing import Any
 
 import aiohttp
+from aiocache import cached
+from aiocache.backends.memory import SimpleMemoryCache
+
+
+GROUPS_CACHE_TTL = 60 * 60
+SCHEDULE_CACHE_TTL = 5 * 60
 
 
 class EtuApiError(RuntimeError):
@@ -26,12 +32,14 @@ class EtuScheduleApi:
         except (aiohttp.ClientError, asyncio.TimeoutError, json.JSONDecodeError) as exc:
             raise EtuApiError("LETI schedule API request failed") from exc
 
+    @cached(ttl=GROUPS_CACHE_TTL, cache=SimpleMemoryCache, namespace="etu-groups")
     async def get_groups(self) -> list[dict[str, Any]]:
         payload = await self._get_json("/api/mobile/groups")
         if not isinstance(payload, list):
             raise EtuApiError("LETI API returned an invalid group list")
         return payload
 
+    @cached(ttl=SCHEDULE_CACHE_TTL, cache=SimpleMemoryCache, namespace="etu-schedule")
     async def get_schedule(self, group_id: int) -> dict[str, Any]:
         payload = await self._get_json(
             "/api/mobile/schedule",
