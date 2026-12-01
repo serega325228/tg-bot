@@ -1,6 +1,7 @@
 import os
 from dataclasses import dataclass
 
+from dotenv import load_dotenv
 
 @dataclass(frozen=True, slots=True)
 class Settings:
@@ -9,6 +10,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
+        load_dotenv()
         bot_token = os.getenv("BOT_TOKEN")
         if not bot_token:
             raise RuntimeError("BOT_TOKEN environment variable is required")

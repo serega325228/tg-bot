@@ -8,4 +8,5 @@ dependencies = [
     "aiogram>=3.34.0",
     "aiohttp>=3.13.0",
     "dishka>=1.5.3",
+    "python-dotenv>=1.0.1",
 ]
