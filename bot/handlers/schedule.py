@@ -1,4 +1,5 @@
 import logging
+import random
 
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
@@ -8,10 +9,10 @@ from aiogram.types import Message
 from dishka import FromDishka
 
 from bot.menu import (
+    EXAMS_BUTTON,
     SET_GROUP_BUTTON,
     TODAY_BUTTON,
     TOMORROW_BUTTON,
-    EXAMS_BUTTON,
     main_menu,
 )
 from bot.providers.etu_api import EtuApiError
@@ -21,6 +22,14 @@ from bot.services.schedule import (
     ScheduleService,
     ScheduleUnavailable,
 )
+
+SPECIAL_GROUP_NUMBERS = frozenset({"1488", "69", "67"})
+GROUP_NUMBER_STICKERS = (
+    "CAACAgIAAxkBAAIDQGsO09ny8m3HX8nqnDVipyPBDTYgAAJypgAC_2FQSM9Pjl9n7BRkPQQ",
+    "CAACAgIAAxkBAAIDSWsO0_XjTOHgeNxM_em1Xu0DAyChAAJkmAACYUtRSMntYYhGfTOdPQQ",
+    "CAACAgIAAxkBAAIDMGsO0ojGw2lb5U_RrOlzYmV9izYSAAJRpwACDAABUUi4tYFUr-Q3dT0E",
+)
+
 
 logger = logging.getLogger(__name__)
 router = Router(name="schedule")
@@ -54,7 +63,9 @@ async def cancel_group_setup(message: Message, state: FSMContext) -> None:
 @router.message(F.text == SET_GROUP_BUTTON)
 async def begin_group_setup(message: Message, state: FSMContext) -> None:
     await state.set_state(GroupSetup.waiting_for_group)
-    await message.answer("Отправьте номер группы, например: 6304. Для отмены используйте /cancel.")
+    await message.answer(
+        "Отправьте номер группы, например: 6304. Для отмены используйте /cancel."
+    )
 
 
 @router.message(F.text == TODAY_BUTTON)
@@ -96,6 +107,9 @@ async def save_group(
     if message.text is None:
         return
 
+    if message.text.strip() in SPECIAL_GROUP_NUMBERS:
+        await message.answer_sticker(random.choice(GROUP_NUMBER_STICKERS))
+
     try:
         selection = await schedule_service.find_group(message.text)
     except EtuApiError:
@@ -104,7 +118,9 @@ async def save_group(
         return
 
     if selection is None:
-        await message.answer("Группа не найдена. Проверьте номер и отправьте его ещё раз.")
+        await message.answer(
+            "Группа не найдена. Проверьте номер и отправьте его ещё раз."
+        )
         return
 
     await state.update_data(
@@ -148,7 +164,9 @@ async def _send_schedule(
             days_ahead=days_ahead,
         )
     except AcademicWeekUnavailable:
-        await message.answer("Не удалось определить текущую учебную неделю по данным ЛЭТИ.")
+        await message.answer(
+            "Не удалось определить текущую учебную неделю по данным ЛЭТИ."
+        )
         return
     except ScheduleUnavailable:
         await message.answer("Расписание для этой группы пока недоступно.")
@@ -182,7 +200,9 @@ async def _send_exams(
         return
     except EtuApiError:
         logger.exception("Failed to fetch LETI exam schedule")
-        await message.answer("Не удалось получить расписание экзаменов. Попробуйте позже.")
+        await message.answer(
+            "Не удалось получить расписание экзаменов. Попробуйте позже."
+        )
         return
 
     for part in _split_message(text):
