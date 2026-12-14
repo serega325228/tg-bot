@@ -6,7 +6,6 @@ import aiohttp
 from aiocache import cached
 from aiocache.backends.memory import SimpleMemoryCache
 
-
 GROUPS_CACHE_TTL = 60 * 60
 SCHEDULE_CACHE_TTL = 5 * 60
 SEMESTER_CACHE_TTL = 60 * 60

@@ -1,6 +1,5 @@
 from aiogram.types import KeyboardButton, ReplyKeyboardMarkup
 
-
 TODAY_BUTTON = "📅 Расписание на сегодня"
 TOMORROW_BUTTON = "📅 Расписание на завтра"
 EXAMS_BUTTON = "📝 Расписание экзаменов"

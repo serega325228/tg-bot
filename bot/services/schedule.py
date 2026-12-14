@@ -5,7 +5,6 @@ from zoneinfo import ZoneInfo
 
 from bot.providers.etu_api import EtuScheduleApi
 
-
 MOSCOW = ZoneInfo("Europe/Moscow")
 WEEKDAYS = (
     "Понедельник",
@@ -29,8 +28,6 @@ class GroupSelection:
     group_number: str
 
 
-
-
 class ScheduleUnavailable(Exception):
     pass
 
@@ -45,7 +42,7 @@ class ScheduleService:
 
     async def find_group(self, group_number: str) -> GroupSelection | None:
         group_number = group_number.strip()
-        if not group_number or len(group_number) > 32:
+        if not group_number or len(group_number) > 4:
             return None
 
         faculties = await self._api.get_groups()
@@ -164,9 +161,15 @@ class ScheduleService:
                 lines.append(f"Комментарий: {lesson['comment']}")
             for change in lesson.get("temp_changes", []):
                 change_type = change.get("type")
-                value = change.get("room") if change_type == "room" else change.get("teacher")
+                value = (
+                    change.get("room")
+                    if change_type == "room"
+                    else change.get("teacher")
+                )
                 if value:
-                    period = f"{change.get('start_date', '')}–{change.get('end_date', '')}"
+                    period = (
+                        f"{change.get('start_date', '')}–{change.get('end_date', '')}"
+                    )
                     lines.append(f"Изменение ({period}): {value}")
             lines.append("")
 
@@ -184,7 +187,7 @@ class ScheduleService:
             try:
                 exam_date = datetime.strptime(raw_date, "%d-%m-%Y").date()
                 date_label = f"{WEEKDAYS[exam_date.weekday()]}, {exam_date:%d.%m.%Y}"
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 date_label = str(raw_date or "Дата не указана")
             lines.extend(
                 (
